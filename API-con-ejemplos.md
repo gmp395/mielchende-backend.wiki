@@ -51,7 +51,7 @@ curl http://localhost:8081/api/products/1
   "description": "Miel oscura, de sabor intenso...",
   "format": "500 g",
   "price": 8.50,
-  "imageUrl": "imageUrl": "castano-pequeno.jpg",
+  "imageUrl": "castano-pequeno.jpg",
   "seasonInfo": null,
   "category": "HONEY",
   "status": "AVAILABLE"
