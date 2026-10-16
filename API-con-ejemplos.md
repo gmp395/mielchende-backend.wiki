@@ -51,7 +51,7 @@ curl http://localhost:8081/api/products/1
   "description": "Miel oscura, de sabor intenso...",
   "format": "500 g",
   "price": 8.50,
-  "imageUrl": "castano-pequeno.jpg",
+  "imageUrl": "imageUrl": "castano-pequeno.jpg",
   "seasonInfo": null,
   "category": "HONEY",
   "status": "AVAILABLE"
@@ -88,7 +88,7 @@ curl -X POST http://localhost:8081/api/orders \
 }
 ```
 
-Fíjate en que la petición no indica quién es la clienta: el backend lo obtiene del token.
+Fíjate en que la petición no indica quién es el cliente: el backend lo obtiene del token.
 
 ### Consultar mis solicitudes
 
