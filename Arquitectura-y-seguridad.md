@@ -64,15 +64,15 @@ Las **entidades** representan las tablas y pueden contener datos que no deben sa
 
 ## Organización por funcionalidad
 
-El código se agrupa **por funcionalidad** (`article/`, `order/`, `product/`...) y no por tipo de clase. Todo lo relacionado con las solicitudes está en `order/`: entidad, repositorio, servicio, controladores, DTOs, mapper y excepciones. Para entender o cambiar una funcionalidad, basta con abrir una carpeta.
+El código se agrupa **por funcionalidad** (`article/`, `contact/`, `order/`, `product/`...) y no por tipo de clase. Todo lo relacionado con las solicitudes está en `order/`: entidad, repositorio, servicio, controladores, DTOs, mapper y excepciones. Para entender o cambiar una funcionalidad, basta con abrir una carpeta.
 
 ## Manejo de errores
 
-Cada funcionalidad define sus propias **excepciones de negocio**, por ejemplo `ProductUnavailableException` o `InvalidStatusTransitionException`. El servicio las lanza y el **`GlobalExceptionHandler`** (`@RestControllerAdvice`) las captura y las traduce al código HTTP adecuado.
+Cada funcionalidad define sus propias **excepciones de negocio**, por ejemplo `ProductUnavailableException`, `InvalidStatusTransitionException` o `InvalidCaptchaException`. El servicio las lanza y el **`GlobalExceptionHandler`** (`@RestControllerAdvice`) las captura y las traduce al código HTTP adecuado.
 
 | Situación | Código |
 |---|---|
-| Datos no válidos o JSON mal formado | 400 |
+| Datos no válidos, JSON mal formado o captcha no superado | 400 |
 | Sin token o token no válido | 401 |
 | Rol insuficiente | 403 |
 | Recurso no encontrado | 404 |
@@ -106,13 +106,49 @@ El token no contiene la contraseña ni ningún dato sensible: su contenido se pu
 
 El frontend guarda el token y lo envía en cada petición con la cabecera `Authorization: Bearer <token>`. El backend verifica la firma y la caducidad y lee los roles del claim `roles`. No guarda ninguna sesión: por eso la API es **sin estado** (*stateless*).
 
+## Captcha y formulario de contacto
+
+El registro y el formulario de contacto son **públicos**: cualquiera puede enviarlos sin cuenta, y eso los convierte en el objetivo favorito de los bots. Para frenarlos se usa **Cloudflare Turnstile**, un captcha gratuito y respetuoso con la privacidad.
+
+### Cómo se verifica
+
+```
+Navegador          Supera el reto de Cloudflare y recibe un token
+   │
+   ▼
+Frontend           Envía el formulario con el token (captchaToken)
+   │
+   ▼
+Service            Pregunta a Cloudflare si el token es válido (API siteverify),
+   │               usando la clave secreta del .env
+   ▼
+¿Válido?           Sí → guarda el mensaje o crea la cuenta
+                   No → InvalidCaptchaException → 400
+```
+
+El token del frontend **no protege nada por sí solo**: un bot podría saltarse la web y llamar directamente a la API. Lo que protege es la verificación en el backend, con una clave secreta que nunca sale del servidor.
+
+### Decisiones
+
+- **Falla cerrado**: si falta la clave secreta, no llega token o Cloudflare no responde, la petición se rechaza. La alternativa, dejar pasar si algo va mal, haría que un fallo de configuración desactivase la protección sin que nadie se enterase.
+- **En el registro, el captcha va primero**, antes de comprobar si el correo ya existe. Así un bot tampoco puede usar el registro para averiguar qué correos tienen cuenta.
+- **Detrás de una interfaz**: los servicios dependen de `CaptchaVerifier`, no de Cloudflare. La implementación real es `TurnstileCaptchaVerifier`, y en los tests de integración se sustituye por un *mock* con `@MockitoBean`, que acepta un token de prueba y rechaza cualquier otro. Así los tests no dependen de internet.
+- **Claves de prueba en desarrollo**: Cloudflare ofrece una clave secreta de prueba, que es la que trae el `.env.example`. Para publicar la web hay que sustituirla por la clave real.
+
+### El formulario de contacto
+
+Sustituye al correo que antes aparecía en la web, para que los bots no recojan la dirección del negocio. El visitante deja su nombre, su correo y su mensaje (`POST /api/contact`, público), y el apicultor los lee en el panel (`GET /api/admin/contact-messages`, solo `ROLE_ADMIN`) para responder desde su correo.
+
+El envío responde **201 sin cuerpo**: quien escribe no necesita recibir de vuelta el id ni la fecha de su mensaje, y un endpoint público que devuelve solo lo imprescindible expone menos información.
+
 ### Decisiones de seguridad
 
 - **Sin estado (*stateless*)**: el servidor no guarda sesiones; cada petición se identifica por su token.
 - **CSRF desactivado**: el ataque CSRF aprovecha las cookies de sesión del navegador. Esta API no usa cookies, sino un token que el frontend añade explícitamente.
 - **CORS limitado** al origen del frontend, permitiendo solo las cabeceras `Authorization` y `Content-Type`.
 - **Contraseñas con BCrypt**, a través de una fachada (`PasswordEncoderFacade`), para que el resto del código no dependa directamente de la librería.
-- **Secretos fuera del código**: la clave del JWT y las credenciales de la base de datos están en el `.env`, que no se sube al repositorio.
+- **Secretos fuera del código**: la clave del JWT, la clave secreta del captcha y las credenciales de la base de datos están en el `.env`, que no se sube al repositorio.
+- **Rutas públicas mínimas**: en cada ruta pública solo se abre el método necesario. Por ejemplo, `/api/contact` admite `POST` sin token, pero no `GET`.
 - **El frontend no decide la seguridad**: sus guards de navegación mejoran la experiencia, pero la autorización real se aplica siempre en el backend.
 
 ---
