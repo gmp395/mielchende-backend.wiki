@@ -8,10 +8,12 @@ Todas las rutas empiezan por `http://localhost:8081/api`. Los ejemplos usan `cur
 
 ### Registro
 
+El registro exige el token del **captcha** (`captchaToken`). En la web lo pone el frontend al superar el reto de Cloudflare. Para probar con `curl` o Postman en desarrollo, con la clave secreta de prueba del `.env.example`, sirve el **token de prueba de Cloudflare**, `XXXX.DUMMY.TOKEN.XXXX`:
+
 ```bash
 curl -X POST http://localhost:8081/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{ "name": "Ana", "email": "ana@mail.com", "password": "unaclave123" }'
+  -d '{ "name": "Ana", "email": "ana@mail.com", "password": "unaclave123", "captchaToken": "XXXX.DUMMY.TOKEN.XXXX" }'
 ```
 
 **201 Created**. La respuesta nunca incluye la contraseña:
@@ -60,7 +62,19 @@ curl http://localhost:8081/api/products/1
 
 Si `price` es `null`, el producto es "a consultar".
 
-## 3. Solicitud de pedido (`ROLE_USER`)
+## 3. Formulario de contacto (público)
+
+No necesita cuenta, pero sí el token del captcha, igual que el registro:
+
+```bash
+curl -X POST http://localhost:8081/api/contact \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Ana", "email": "ana@mail.com", "message": "¿Tenéis miel de castaño?", "captchaToken": "XXXX.DUMMY.TOKEN.XXXX" }'
+```
+
+**201 Created, sin cuerpo**: quien escribe no necesita recibir de vuelta los datos de su mensaje.
+
+## 4. Solicitud de pedido (`ROLE_USER`)
 
 ### Crear una solicitud
 
@@ -98,7 +112,7 @@ curl http://localhost:8081/api/orders -H "Authorization: Bearer $TOKEN"
 
 Devuelve solo las solicitudes de la usuaria del token, de la más reciente a la más antigua.
 
-## 4. Administración (`ROLE_ADMIN`)
+## 5. Administración (`ROLE_ADMIN`)
 
 ### Cambiar el estado de una solicitud
 
@@ -137,11 +151,34 @@ curl -X PATCH http://localhost:8081/api/admin/articles/3/status \
 
 **200 OK**: el estado pasa a `PUBLISHED`, `publishedAt` toma la fecha actual y el artículo aparece en `GET /api/articles`. Para retirarlo, se envía `DRAFT`: deja de ser público, pero no se pierde.
 
-## 5. Errores habituales
+### Leer los mensajes de contacto
+
+```bash
+curl http://localhost:8081/api/admin/contact-messages -H "Authorization: Bearer $TOKEN_ADMIN"
+```
+
+**200 OK**, del más reciente al más antiguo:
+
+```json
+[
+  {
+    "id": 4,
+    "name": "Ana",
+    "email": "ana@mail.com",
+    "message": "¿Tenéis miel de castaño?",
+    "createdAt": "2026-10-23T11:45:10"
+  }
+]
+```
+
+Es solo lectura: el apicultor responde desde su correo.
+
+## 6. Errores habituales
 
 | Situación | Código | Ejemplo de respuesta |
 |---|---|---|
 | Contraseña de menos de 8 caracteres | 400 | `{ "message": "password: debe tener al menos 8 caracteres" }` |
+| Captcha no superado o no verificable (registro o contacto) | 400 | `{ "message": "No se ha podido verificar que no eres un robot" }` |
 | Email o contraseña incorrectos en el login | 401 | Sin cuerpo |
 | Una clienta accede a `/api/admin/...` | 403 | Sin cuerpo |
 | La administradora intenta crear una solicitud | 403 | Sin cuerpo: crear solicitudes es solo de `ROLE_USER` |
