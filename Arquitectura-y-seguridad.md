@@ -128,7 +128,7 @@ Service            Pregunta a Cloudflare si el token es válido (API siteverify)
 
 El token del frontend **no protege nada por sí solo**: un bot podría saltarse la web y llamar directamente a la API. Lo que protege es la verificación en el backend, con una clave secreta que nunca sale del servidor.
 
-## Decisiones
+### Decisiones del captcha
 
 - **Falla cerrado**: si falta la clave secreta, no llega token o Cloudflare no responde, la petición se rechaza. La alternativa, dejar pasar si algo va mal, haría que un fallo de configuración desactivase la protección sin que nadie se enterase.
 - **En el registro, el captcha va primero**, antes de comprobar si el correo ya existe. Así un bot tampoco puede usar el registro para averiguar qué correos tienen cuenta.
@@ -141,7 +141,7 @@ Sustituye al correo que antes aparecía en la web, para que los bots no recojan 
 
 El envío responde **201 sin cuerpo**: quien escribe no necesita recibir de vuelta el id ni la fecha de su mensaje, y un endpoint público que devuelve solo lo imprescindible expone menos información.
 
-### Decisiones de seguridad
+## Decisiones de seguridad
 
 - **Sin estado (*stateless*)**: el servidor no guarda sesiones; cada petición se identifica por su token.
 - **CSRF desactivado**: el ataque CSRF aprovecha las cookies de sesión del navegador. Esta API no usa cookies, sino un token que el frontend añade explícitamente.
